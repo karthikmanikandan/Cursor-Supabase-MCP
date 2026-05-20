@@ -18,7 +18,7 @@ export const ArtistCard: React.FC<ArtistCardProps> = ({ artist }) => {
 
   return (
     <div
-      className={`p-4 rounded-lg cursor-pointer transition-all duration-300 animate-slide-up ${
+      className={`group p-4 rounded-lg cursor-pointer transition-all duration-300 animate-slide-up ${
         isHovered ? 'bg-[#282828] transform scale-[1.02]' : 'bg-[#181818] hover:bg-[#282828]'
       }`}
       onMouseEnter={() => setIsHovered(true)}

@@ -9,72 +9,69 @@ interface LikeCount {
   [trackId: string]: number;
 }
 
+function readLocalLikes(): LikeState {
+  try {
+    const stored = localStorage.getItem('nextsound_likes');
+    return stored ? JSON.parse(stored) : {};
+  } catch {
+    return {};
+  }
+}
+
+function readLocalCounts(): LikeCount {
+  try {
+    const stored = localStorage.getItem('nextsound_like_counts');
+    return stored ? JSON.parse(stored) : {};
+  } catch {
+    return {};
+  }
+}
+
 export function useLikes() {
-  const [likedTracks, setLikedTracks] = useState<LikeState>({});
-  const [likeCounts, setLikeCounts] = useState<LikeCount>({});
-  const [isLoading, setIsLoading] = useState(false);
+  // Lazy initialization from localStorage (used in demo mode)
+  const [likedTracks, setLikedTracks] = useState<LikeState>(() =>
+    isSupabaseConfigured ? {} : readLocalLikes()
+  );
+  const [likeCounts, setLikeCounts] = useState<LikeCount>(() =>
+    isSupabaseConfigured ? {} : readLocalCounts()
+  );
+  // Start loading=true when Supabase is configured so UI can show spinner
+  const [isLoading, setIsLoading] = useState(isSupabaseConfigured);
   const sessionId = getSessionId();
 
-  // Load likes from localStorage (fallback) or Supabase
+  // Fetch from Supabase on mount (only when configured)
   useEffect(() => {
-    if (isSupabaseConfigured) {
-      loadLikesFromSupabase();
-    } else {
-      loadLikesFromLocalStorage();
-    }
+    if (!isSupabaseConfigured || !supabase) return;
+    const client = supabase;
+    Promise.all([
+      client.from('liked_tracks').select('track_id').eq('user_session', sessionId),
+      client.from('liked_tracks').select('track_id'),
+    ])
+      .then(([userRes, allRes]) => {
+        if (!userRes.error && userRes.data) {
+          const likeState: LikeState = {};
+          userRes.data.forEach(({ track_id }: { track_id: string }) => {
+            likeState[track_id] = true;
+          });
+          setLikedTracks(likeState);
+        }
+        if (!allRes.error && allRes.data) {
+          const counts: LikeCount = {};
+          allRes.data.forEach(({ track_id }: { track_id: string }) => {
+            counts[track_id] = (counts[track_id] || 0) + 1;
+          });
+          setLikeCounts(counts);
+        }
+      })
+      .catch((e) => {
+        console.error('Error loading likes from Supabase:', e);
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
+  // sessionId is stable (from localStorage), safe to omit from deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  function loadLikesFromLocalStorage() {
-    try {
-      const stored = localStorage.getItem('nextsound_likes');
-      if (stored) {
-        setLikedTracks(JSON.parse(stored));
-      }
-      const storedCounts = localStorage.getItem('nextsound_like_counts');
-      if (storedCounts) {
-        setLikeCounts(JSON.parse(storedCounts));
-      }
-    } catch (e) {
-      console.error('Error loading likes from localStorage:', e);
-    }
-  }
-
-  async function loadLikesFromSupabase() {
-    if (!supabase) return;
-    setIsLoading(true);
-    try {
-      // Load user's liked tracks
-      const { data: userLikes, error: userError } = await supabase
-        .from('liked_tracks')
-        .select('track_id')
-        .eq('user_session', sessionId);
-
-      if (!userError && userLikes) {
-        const likeState: LikeState = {};
-        userLikes.forEach(({ track_id }) => {
-          likeState[track_id] = true;
-        });
-        setLikedTracks(likeState);
-      }
-
-      // Load total like counts for all tracks
-      const { data: allLikes, error: countError } = await supabase
-        .from('liked_tracks')
-        .select('track_id');
-
-      if (!countError && allLikes) {
-        const counts: LikeCount = {};
-        allLikes.forEach(({ track_id }) => {
-          counts[track_id] = (counts[track_id] || 0) + 1;
-        });
-        setLikeCounts(counts);
-      }
-    } catch (e) {
-      console.error('Error loading likes from Supabase:', e);
-    } finally {
-      setIsLoading(false);
-    }
-  }
 
   const toggleLike = useCallback(async (trackId: string) => {
     const isLiked = likedTracks[trackId] || false;

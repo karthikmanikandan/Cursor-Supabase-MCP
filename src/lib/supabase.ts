@@ -13,7 +13,9 @@ export const isSupabaseConfigured = !!(supabaseUrl && supabaseAnonKey);
 export function getSessionId(): string {
   let sessionId = localStorage.getItem('nextsound_session_id');
   if (!sessionId) {
-    sessionId = 'session_' + Math.random().toString(36).substr(2, 9) + Date.now().toString(36);
+    const array = new Uint8Array(12);
+    crypto.getRandomValues(array);
+    sessionId = 'session_' + Array.from(array, b => b.toString(16).padStart(2, '0')).join('');
     localStorage.setItem('nextsound_session_id', sessionId);
   }
   return sessionId;
